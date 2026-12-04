@@ -15,7 +15,7 @@ import { callMicOn, loadSettings, requireApiKey, saveSettings } from "./lib/sett
 import { ensureGlossary } from "./lib/glossary.js";
 import { preflight } from "./lib/preflight.js";
 import { clearCached, ensureConfig, isBlocked } from "./lib/remote-config.js";
-import { t } from "./lib/i18n.js";
+import { OFFSCREEN_MESSAGE_KEYS, snapshotMessages, t } from "./lib/i18n.js";
 
 import { openControlPage } from "./lib/control-page.js";
 import {
@@ -460,6 +460,9 @@ async function start(panelTabId = null) {
     glossary,
     closeHint,
     config,
+    // Offscreen documents have no `chrome.i18n`, so hand over the resolved
+    // catalogue strings they need (close reasons, retry errors, mic warnings).
+    messages: snapshotMessages(OFFSCREEN_MESSAGE_KEYS),
   });
   if (!started.ok) throw new Error(started.error);
 

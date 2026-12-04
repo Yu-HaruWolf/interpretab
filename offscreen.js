@@ -44,7 +44,7 @@ import {
 import { SessionLoop } from "./lib/session-loop.js";
 import { applyDisplayMap, buildDisplayMap, cleanCJKSpaces } from "./lib/glossary.js";
 import { costOf, emptyUsage, mergeUsage, noteAudioIn, noteAudioOut } from "./lib/usage.js";
-import { t } from "./lib/i18n.js";
+import { t, useMessages } from "./lib/i18n.js";
 
 import { ObsCaptions } from "./lib/obs-captions.js";
 
@@ -235,7 +235,10 @@ function dropQueuedVoice() {
   }
 }
 
-async function start({ apiKey, streamId, settings, intoCall, glossary, closeHint, config }) {
+async function start({ apiKey, streamId, settings, intoCall, glossary, closeHint, config, messages }) {
+  // Chrome does not expose `chrome.i18n` inside offscreen documents, so install
+  // the catalogue snapshot sent by the service worker before any `t()` call.
+  if (messages) useMessages((key) => messages[key] || "");
   await ensureContexts();
   await stop();
   state.settings = settings;
@@ -520,6 +523,9 @@ function openDirection(name, stream, glossary, simul, outputCtx) {
       return modelsFor(name, state.settings, state.config);
     },
     onStatus: (status, detail) => {
+      if (status === "error" || status === "failed") {
+        console.warn(`Interpretab (${name}):`, detail || status);
+      }
       post({ type: "status", direction: name, status, detail });
       // The loop has stopped trying and will not restart itself. Both
       // directions hold the same key, so whatever rejected this one is about to

@@ -23,7 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { readCatalogue } from "./messages.mjs";
-import { setMessage, t } from "../lib/i18n.js";
+import { OFFSCREEN_MESSAGE_KEYS, setMessage, snapshotMessages, t, useMessages } from "../lib/i18n.js";
 import { VOICES, voiceToneKey } from "../lib/languages.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -181,9 +181,40 @@ test("t strips the markup and fills the placeholders", () => {
   // A key with nothing behind it renders as itself: a visible `panelStartButton`
   // is a bug report, and a button with no label is a mystery.
   assert.equal(t("noSuchKey"), "noSuchKey");
+  // When a missing key carries substitutions (e.g. a server close reason),
+  // keep the details rather than dropping them.
+  assert.equal(t("noSuchKey", ["model not found"]), "noSuchKey: model not found");
   // An argument that was not supplied leaves its placeholder alone rather than
   // printing "undefined" in the middle of a sentence.
   assert.match(t("panelUsagePaid", ["12 min"]), /\{2\}/);
+});
+
+test("every key the offscreen document asks for is in OFFSCREEN_MESSAGE_KEYS", () => {
+  // Offscreen documents have no `chrome.i18n`, so any `t()` call inside
+  // offscreen.js or the session modules it imports depends on the snapshot the
+  // service worker sends on `start`.
+  const listed = new Set(OFFSCREEN_MESSAGE_KEYS);
+  const missing = [];
+  for (const rel of ["offscreen.js", "lib/live-session.js", "lib/session-loop.js"]) {
+    const text = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    for (const [, key] of text.matchAll(/\bt\(\s*"([a-zA-Z]\w*)"/g)) {
+      if (!listed.has(key)) missing.push(`${rel}: ${key}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+test("snapshotMessages supplies offscreen t() without chrome.i18n", () => {
+  const snap = snapshotMessages(OFFSCREEN_MESSAGE_KEYS);
+  try {
+    useMessages((key) => snap[key] || "");
+    assert.equal(
+      t("closeReasonGiven", ["API key not valid"]),
+      "Gemini closed the connection: API key not valid"
+    );
+  } finally {
+    useMessages((key) => en[key]?.message || "");
+  }
 });
 
 /** Enough of a DOM for `setMessage`: elements, text nodes, and a dataset. */

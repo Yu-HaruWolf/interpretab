@@ -834,11 +834,32 @@ function onCaptionStatus({ status, detail }) {
   note.hidden = false;
 }
 
-function onStatus({ status, detail }) {
-  if (status === "connected") setStatus("", t("statusConnected"));
-  else if (status === "connecting") setStatus("connecting", t("statusConnecting"));
-  else if (status === "error") setStatus("disconnected", detail || t("statusError"));
-  else if (status === "disconnected") setStatus("disconnected", t("statusReconnecting"));
+const statusErrors = new Map();
+
+function onStatus({ direction, status, detail }) {
+  const key = direction || "default";
+  if (status === "connected") {
+    setStatus("", t("statusConnected"));
+    if (statusErrors.size) {
+      statusErrors.delete(key);
+      const remaining = [...statusErrors.values()].pop();
+      if (remaining) showError(remaining);
+      else clearError();
+    }
+  } else if (status === "connecting") {
+    setStatus("connecting", t("statusConnecting"));
+  } else if (status === "error") {
+    const message = detail || t("statusError");
+    setStatus("disconnected", message);
+    // Reconnects start after 200ms and overwrite the one-line header with
+    // "Connecting…", so keep the reason visible in the banner until this
+    // direction actually recovers, and log it for DevTools inspection.
+    statusErrors.set(key, message);
+    showError(message);
+    console.warn(`Interpretab${direction ? ` (${direction})` : ""}:`, message);
+  } else if (status === "disconnected") {
+    setStatus("disconnected", t("statusReconnecting"));
+  }
   // The detail of a `failed` is a paragraph and goes to the banner, not into
   // the one line of the header. This says only that the retrying has stopped.
   else if (status === "failed") setStatus("disconnected", t("statusStopped"));
@@ -890,5 +911,6 @@ function showError(message) {
 }
 
 function clearError() {
+  statusErrors.clear();
   el("error").hidden = true;
 }
